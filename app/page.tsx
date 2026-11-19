@@ -6,13 +6,14 @@ export default async function Home({
 }: {
   searchParams: Promise<{ from?: string; edit?: string }>;
 }) {
-  const [items, hamperConfig, settings, { from, edit }] = await Promise.all([
+  const { from, edit } = await searchParams;
+  const snapshotId = edit ?? from;
+  const [items, hamperConfig, settings, initialSnapshot] = await Promise.all([
     getCatalog(),
     getHamperConfig(),
     getSettings(),
-    searchParams,
+    snapshotId ? getRateCard(snapshotId) : Promise.resolve(null),
   ]);
-  const initialSnapshot = edit ? await getRateCard(edit) : from ? await getRateCard(from) : null;
 
   return (
     <OrderFlow
