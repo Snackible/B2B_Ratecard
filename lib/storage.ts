@@ -466,6 +466,41 @@ export async function saveRateCard(
   return meta;
 }
 
+// Adds already-built snapshots (e.g. recovered from the old Blob store) as-is, skipping any
+// id that already exists. Returns how many were inserted vs skipped.
+export async function importRateCardSnapshots(
+  snapshots: RateCardSnapshot[]
+): Promise<{ inserted: number; skipped: number }> {
+  if (snapshots.length === 0) return { inserted: 0, skipped: 0 };
+
+  if (isDbConfigured) {
+    const collection = await ratecardsCollection();
+    const existing = await collection
+      .find({ _id: { $in: snapshots.map((s) => s.id) } }, { projection: { _id: 1 } })
+      .toArray();
+    const existingIds = new Set(existing.map((d) => d._id));
+    const fresh = snapshots.filter((s) => !existingIds.has(s.id));
+    if (fresh.length > 0) await collection.insertMany(fresh.map((s) => ({ _id: s.id, ...s })), { ordered: false });
+    return { inserted: fresh.length, skipped: snapshots.length - fresh.length };
+  }
+
+  await fs.mkdir(LOCAL_RATECARDS_DIR, { recursive: true });
+  const index = await readJsonFile<RateCardMeta[]>(LOCAL_INDEX, []);
+  const existingIds = new Set(index.map((m) => m.id));
+  let inserted = 0;
+  for (const s of snapshots) {
+    if (existingIds.has(s.id)) continue;
+    await writeJsonFile(path.join(LOCAL_RATECARDS_DIR, `${s.id}.json`), s);
+    const { lineItems: _l, boxInstances: _b, ...meta } = s;
+    void _l;
+    void _b;
+    index.push(meta);
+    inserted++;
+  }
+  await writeJsonFile(LOCAL_INDEX, index);
+  return { inserted, skipped: snapshots.length - inserted };
+}
+
 export async function updateRateCard(
   id: string,
   snapshot: Omit<RateCardSnapshot, "id" | "createdAt" | "updatedAt" | "itemCount" | "totalAmount">
