@@ -98,27 +98,33 @@ export default function HamperBuilder({
   }, [items, itemSearch]);
 
   const totalSelectedQty = useMemo(() => [...quantities.values()].reduce((s, q) => s + q, 0), [quantities]);
+  // Going over a box preset's item limit takes two deliberate clicks ("Allow extra items",
+  // then "Yes, allow"), so an inexperienced user can't do it by accident.
+  const [extraStage, setExtraStage] = useState<"locked" | "confirming" | "allowed">("locked");
+  const overMax = Boolean(selectedBox && selectedBox.maxItems !== null && totalSelectedQty > selectedBox.maxItems);
   const limitError = useMemo(() => {
     if (!selectedBox || quantities.size === 0) return null;
     if (selectedBox.minItems !== null && totalSelectedQty < selectedBox.minItems) {
       return `Needs at least ${selectedBox.minItems} item${selectedBox.minItems === 1 ? "" : "s"} (currently ${totalSelectedQty}).`;
     }
-    if (selectedBox.maxItems !== null && totalSelectedQty > selectedBox.maxItems) {
+    if (selectedBox.maxItems !== null && totalSelectedQty > selectedBox.maxItems && extraStage !== "allowed") {
       return `Max ${selectedBox.maxItems} item${selectedBox.maxItems === 1 ? "" : "s"} for this box (currently ${totalSelectedQty}).`;
     }
     return null;
-  }, [selectedBox, quantities, totalSelectedQty]);
+  }, [selectedBox, quantities, totalSelectedQty, extraStage]);
 
   function pickGroup(id: string) {
     setSelectedTypeId(id);
     setSelectedBoxId(null);
     setQuantities(new Map());
+    setExtraStage("locked");
   }
 
   function pickBox(id: string) {
     setSelectedBoxId(id);
     setQuantities(new Map());
     setItemSearch("");
+    setExtraStage("locked");
   }
 
   function toggleItem(itemId: string) {
@@ -168,6 +174,7 @@ export default function HamperBuilder({
       addOnSelections: [],
     });
     setQuantities(new Map());
+    setExtraStage("locked");
   }
 
   const groupTabs = [
@@ -317,6 +324,41 @@ export default function HamperBuilder({
                   </div>
                 )}
                 {limitError && <p className="mt-2 text-xs text-red-500">{limitError}</p>}
+                {overMax && extraStage === "locked" && (
+                  <button
+                    type="button"
+                    onClick={() => setExtraStage("confirming")}
+                    className="mt-1.5 text-xs font-medium text-[var(--text-secondary)] underline decoration-dotted underline-offset-2 hover:text-[var(--accent)]"
+                  >
+                    Allow extra items…
+                  </button>
+                )}
+                {overMax && extraStage === "confirming" && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--secondary-accent)]/40 bg-[var(--secondary-soft-bg)] px-3 py-2 text-xs text-[var(--text-primary)]">
+                    <span className="min-w-0 flex-1">
+                      Go over this box&apos;s {selectedBox.maxItems}-item limit?
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setExtraStage("allowed")}
+                      className="rounded-full bg-[var(--secondary-accent)] px-3 py-1 font-medium text-[var(--secondary-fg)] hover:bg-[var(--secondary-accent-hover)]"
+                    >
+                      Yes, allow
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setExtraStage("locked")}
+                      className="rounded-full px-2 py-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+                {overMax && extraStage === "allowed" && (
+                  <p className="mt-2 text-xs text-[var(--secondary-accent)]">
+                    Extra items allowed: {totalSelectedQty} in a {selectedBox.maxItems}-item box.
+                  </p>
+                )}
                 <button
                   onClick={addBoxToHamper}
                   disabled={quantities.size === 0 || Boolean(limitError)}
